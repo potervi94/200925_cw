@@ -1,0 +1,261 @@
+
+-- Таблиця Departments
+CREATE TABLE IF NOT EXISTS Departments (
+    Id SERIAL PRIMARY KEY,
+    Building INT NOT NULL CHECK (Building BETWEEN 1 AND 5),
+    Financing DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK (Financing >= 0),
+    Name VARCHAR(100) NOT NULL UNIQUE,
+    CHECK (char_length(trim(Name)) > 0)
+);
+
+INSERT INTO Departments (Building, Financing, Name) VALUES
+(1, 25000.00, 'Кардіологія'),
+(1, 18000.00, 'Неврологія'),
+(1, 12000.00, 'Ендокринологія'),
+(2, 30000.00, 'Хірургія загальна'),
+(2, 14500.00, 'Отоларингологія'),
+(2, 9000.00,  'Офтальмологія'),
+(3, 13000.00, 'Терапія'),
+(3, 12500.00, 'Пульмонологія'),
+(3, 27000.00, 'Ортопедія'),
+(4, 8000.00,  'Дерматологія'),
+(4, 15500.00, 'Урологія'),
+(4, 26000.00, 'Онкологія'),
+(5, 9500.00,  'Ревматологія'),
+(5, 11000.00, 'Гастроентерологія'),
+(5, 32000.00, 'Акушерство та гінекологія')
+ON CONFLICT (Name) DO NOTHING;
+
+-- Таблиця Financing (без UNIQUE(Name))
+CREATE TABLE IF NOT EXISTS Financing (
+    Id SERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    Financing DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK (Financing >= 0),
+    DepartmentId INT,
+    PeriodFrom DATE NOT NULL DEFAULT CURRENT_DATE,
+    PeriodTo DATE,
+    CHECK (char_length(trim(Name)) > 0),
+    CONSTRAINT fk_financing_department FOREIGN KEY (DepartmentId) REFERENCES Departments(Id) ON DELETE CASCADE,
+    CONSTRAINT ck_financing_period CHECK (PeriodTo IS NULL OR PeriodFrom <= PeriodTo)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_financing_dept_period
+ON Financing(DepartmentId, PeriodFrom);
+
+-- Таблиця Severity
+CREATE TABLE IF NOT EXISTS Severity (
+    Id SERIAL PRIMARY KEY,
+    Level INT NOT NULL UNIQUE CHECK (Level >= 1),
+    Name VARCHAR(50) NOT NULL UNIQUE,
+    CHECK (char_length(trim(Name)) > 0)
+);
+
+INSERT INTO Severity (Level, Name) VALUES
+(1, 'Легка'),
+(2, 'Помірна'),
+(3, 'Середня'),
+(4, 'Важка'),
+(5, 'Критична')
+ON CONFLICT (Name) DO NOTHING;
+
+-- Таблиця Diseases
+CREATE TABLE IF NOT EXISTS Diseases (
+    Id SERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL UNIQUE,
+    Severity INT NOT NULL DEFAULT 1 CHECK (Severity >= 1),
+    SeverityLevel INT NOT NULL DEFAULT 1 CHECK (SeverityLevel >= 1),
+    CHECK (char_length(trim(Name)) > 0)
+);
+
+INSERT INTO Diseases (Name, Severity, SeverityLevel) VALUES
+('Грип', 2, 2),
+('Пневмонія', 3, 3),
+('Мігрень', 2, 2),
+('Цукровий діабет', 3, 3),
+('Гіпертонічна хвороба', 2, 2),
+('Ішемічна хвороба серця', 4, 4),
+('Бронхіальна астма', 3, 3),
+('Остеоартроз', 2, 2),
+('Рак молочної залози', 5, 5),
+('COVID-19', 3, 3),
+('Гастрит', 1, 1),
+('Панкреатит', 3, 3),
+('Псоріаз', 2, 2),
+('Пієлонефрит', 3, 3),
+('Апендицит гострий', 4, 4)
+ON CONFLICT (Name) DO NOTHING;
+
+-- Таблиця Doctors
+CREATE TABLE IF NOT EXISTS Doctors (
+    Id SERIAL PRIMARY KEY,
+    Name VARCHAR(255) NOT NULL,
+    Surname VARCHAR(255) NOT NULL,
+    Phone CHAR(10),
+    Salary DECIMAL(12,2) NOT NULL CHECK (Salary > 0),
+    CHECK (char_length(trim(Name)) > 0),
+    CHECK (char_length(trim(Surname)) > 0),
+    CHECK (Phone IS NULL OR Phone ~ '^[0-9]{10}$')
+);
+
+-- Таблиця Examinations
+CREATE TABLE IF NOT EXISTS Examinations (
+    Id SERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL UNIQUE,
+    DayOfWeek INT NOT NULL CHECK (DayOfWeek BETWEEN 1 AND 7),
+    StartTime TIME NOT NULL CHECK (StartTime >= TIME '08:00' AND StartTime <= TIME '18:00'),
+    EndTime TIME NOT NULL,
+    CHECK (EndTime > StartTime),
+    CHECK (char_length(trim(Name)) > 0)
+);
+
+-- Таблиця Wards
+CREATE TABLE IF NOT EXISTS Wards (
+    Id SERIAL PRIMARY KEY,
+    Building INT NOT NULL CHECK (Building BETWEEN 1 AND 5),
+    Floor INT NOT NULL CHECK (Floor >= 1),
+    Name VARCHAR(20) NOT NULL UNIQUE,
+    Capacity INT NOT NULL DEFAULT 4 CHECK (Capacity BETWEEN 1 AND 10),
+    Occupied INT NOT NULL DEFAULT 0 CHECK (Occupied >= 0 AND Occupied <= Capacity),
+    CHECK (char_length(trim(Name)) > 0)
+);
+
+-- Таблиця Patients
+CREATE TABLE IF NOT EXISTS Patients (
+    Id SERIAL PRIMARY KEY,
+    FirstName VARCHAR(100) NOT NULL,
+    LastName  VARCHAR(100) NOT NULL,
+    BirthDate DATE NOT NULL,
+    Sex CHAR(1) NOT NULL CHECK (Sex IN ('M','F')),
+    Phone CHAR(10),
+    WardId INT NOT NULL REFERENCES Wards(Id),
+    DepartmentId INT NOT NULL REFERENCES Departments(Id),
+    DoctorId INT NOT NULL REFERENCES Doctors(Id),
+    DiseaseId INT NOT NULL REFERENCES Diseases(Id),
+    SeverityLevel INT NOT NULL REFERENCES Severity(Id),
+    ExaminationId INT REFERENCES Examinations(Id),
+    AdmitDate DATE NOT NULL,
+    DischargeDate DATE,
+    Notes TEXT,
+    CHECK (char_length(trim(FirstName)) > 0),
+    CHECK (char_length(trim(LastName)) > 0),
+    CHECK (AdmitDate <= COALESCE(DischargeDate, AdmitDate)),
+    CHECK (Phone IS NULL OR Phone ~ '^[0-9]{10}$')
+);
+
+
+-- === Вставки даних ===
+
+-- Doctors
+INSERT INTO Doctors (Name, Surname, Phone, Salary) VALUES
+('Іван', 'Петренко', '0671234567', 1800.00),
+('Олена', 'Коваль', '0509876543', 2200.50),
+('Микола', 'Шевченко', '0931112233', 1950.00),
+('Наталія', 'Бондар', NULL, 2050.75),
+('Сергій', 'Ткаченко', '0685556677', 2500.00),
+('Марія', 'Сидоренко', '0974445566', 1700.00),
+('Андрій', 'Гриценко', NULL, 2300.00),
+('Юлія', 'Лисенко', '0633332211', 1850.25),
+('Роман', 'Білик', '0997778889', 2400.00),
+('Тетяна', 'Данилюк', '0952223344', 2000.00)
+ON CONFLICT DO NOTHING;
+
+-- Examinations
+INSERT INTO Examinations (Name, DayOfWeek, StartTime, EndTime) VALUES
+('Загальний аналіз крові', 1, '08:30', '09:00'),
+('Біохімічний аналіз крові', 1, '09:15', '10:00'),
+('Електрокардіографія (ЕКГ)', 1, '10:30', '11:00'),
+('УЗД черевної порожнини', 2, '09:00', '09:40'),
+('МРТ головного мозку', 2, '11:00', '12:00'),
+('КТ органів грудної клітки', 2, '12:30', '13:10'),
+('Рентген грудної клітки', 3, '08:45', '09:05'),
+('УЗД щитоподібної залози', 3, '09:20', '09:50'),
+('Спірометрія', 3, '10:15', '10:35'),
+('ЕхоКГ (УЗД серця)', 4, '08:30', '09:10'),
+('Холтерівське моніторування старт', 4, '09:30', '09:40'),
+('Глюкозо-толерантний тест старт', 4, '10:00', '10:10'),
+('Колоноскопія', 5, '11:00', '12:00'),
+('Гастроскопія', 5, '09:00', '09:30'),
+('Доплерографія судин шиї', 5, '12:30', '13:00'),
+('Аудіометрія', 6, '08:30', '08:55'),
+('Отоскопія', 6, '09:10', '09:20'),
+('Психологічне тестування MMSE', 6, '10:00', '10:20'),
+('Дерматоскопія', 7, '09:00', '09:20'),
+('Офтальмоскопія', 7, '09:40', '10:00')
+ON CONFLICT (Name) DO NOTHING;
+
+-- Wards
+INSERT INTO Wards (Building, Floor, Name) VALUES
+(1, 1, 'A101'), (1, 1, 'A102'), (1, 2, 'A201'), (1, 2, 'A202'),
+(1, 3, 'A301'), (1, 3, 'A302'), (2, 1, 'B101'), (2, 2, 'B201'),
+(2, 3, 'B301'), (3, 1, 'C101'), (3, 2, 'C201'), (3, 3, 'C301'),
+(4, 1, 'D101'), (4, 2, 'D201'), (4, 3, 'D301'), (5, 1, 'E101'),
+(5, 2, 'E201'), (5, 3, 'E301')
+ON CONFLICT (Name) DO NOTHING;
+
+-- === Генерація пацієнтів ===
+DROP TABLE IF EXISTS _name_pool;
+CREATE TEMP TABLE _name_pool(firstname TEXT, lastname TEXT);
+INSERT INTO _name_pool(firstname, lastname) VALUES
+('Іван','Петренко'),('Олена','Коваль'),('Микола','Шевченко'),('Наталія','Бондар'),
+('Сергій','Ткаченко'),('Марія','Сидоренко'),('Андрій','Гриценко'),('Юлія','Лисенко'),
+('Роман','Білик'),('Тетяна','Данилюк'),('Дмитро','Мельник'),('Ірина','Савчук'),
+('Віктор','Захарченко'),('Світлана','Романюк'),('Арсен','Кравченко');
+
+WITH fill_plan AS (
+    SELECT w.Id AS ward_id, w.Capacity,
+           GREATEST(1, CEIL(w.Capacity * (50 + (random()*50))::INT / 100.0))::INT AS target_occupied
+    FROM Wards w
+),
+expanded AS (
+    SELECT ward_id, generate_series(1, target_occupied) AS seq
+    FROM fill_plan
+),
+picked AS (
+    SELECT e.ward_id, n.firstname, n.lastname,
+           DATE '1940-01-01' + (floor(random()*27600))::INT AS birthdate,
+           CASE WHEN random() < 0.5 THEN 'M' ELSE 'F' END AS sex,
+           LPAD((floor(random()*10000000000))::BIGINT::TEXT, 10, '0') AS phone,
+           (SELECT Id FROM Doctors ORDER BY random() LIMIT 1) AS doctor_id,
+           (SELECT Id FROM Departments ORDER BY random() LIMIT 1) AS dept_id,
+           (SELECT Id FROM Diseases ORDER BY random() LIMIT 1) AS disease_id,
+           (SELECT Id FROM Severity ORDER BY random() LIMIT 1) AS severity_id,
+           (SELECT Id FROM Examinations ORDER BY random() LIMIT 1) AS exam_id
+    FROM expanded e
+    JOIN LATERAL (
+        SELECT firstname, lastname FROM _name_pool ORDER BY random() LIMIT 1
+    ) n ON TRUE
+)
+INSERT INTO Patients (FirstName, LastName, BirthDate, Sex, Phone,
+                      WardId, DepartmentId, DoctorId, DiseaseId, SeverityLevel,
+                      ExaminationId, AdmitDate)
+SELECT firstname, lastname, birthdate, sex, phone,
+       ward_id, dept_id, doctor_id, disease_id, severity_id,
+       exam_id, CURRENT_DATE
+FROM picked;
+
+UPDATE Wards w
+SET Occupied = s.cnt
+FROM (SELECT WardId, COUNT(*)::INT AS cnt FROM Patients GROUP BY WardId) s
+WHERE w.Id = s.WardId;
+
+-- === Тестові запити ===
+-- Кількість пацієнтів
+SELECT COUNT(*) AS total_patients FROM Patients;
+
+-- Зайнятість палат
+SELECT Name, Capacity, Occupied FROM Wards ORDER BY Name;
+
+-- Середня зарплата лікарів
+SELECT ROUND(AVG(Salary), 2) AS avg_salary FROM Doctors;
+
+-- Кількість пацієнтів по відділеннях
+SELECT d.Name, COUNT(p.Id) AS patients
+FROM Departments d
+JOIN Patients p ON p.DepartmentId = d.Id
+GROUP BY d.Name ORDER BY patients DESC;
+
+-- Актуальне фінансування
+SELECT d.Name, f.Financing
+FROM Departments d
+JOIN Financing f ON f.DepartmentId = d.Id
+WHERE f.PeriodTo IS NULL;
